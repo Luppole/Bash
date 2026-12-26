@@ -1,42 +1,58 @@
-# Bash Shell In C
-## A bash implementation created using C
+# Bash Shell in C
 
-Hi, the following code is my implementation for Bash (Shell) in C, and it contains some of the functionallities that the shell has. 
+A small Unix shell written from scratch in C. It has built-in commands, runs programs, connects them with pipes and keeps a history.
+
+## Build and run
+
+Works on Linux and needs a C compiler and `make`.
+
+```bash
+git clone https://github.com/luppole/Bash.git
+cd Bash
+make
+./shell
+```
 
 ## Commands
-*history* - details the commands history of the user (ascending)
 
-*cd* (almost fully developed) - the regular change directory command (supports blank cd, cd .. and cd [DIR_PATH])
+| Command | What it does |
+| :-- | :-- |
+| `cd [DIR]` | Change directory, or go home |
+| `pwd` | Print the current directory |
+| `ls [DIR]` | List files |
+| `mkdir DIR...` | Create directories |
+| `touch FILE...` | Create empty files |
+| `rm [-r] PATH...` | Delete files, or directories with `-r` |
+| `cat [FILE...]` | Print files, or whatever is piped in |
+| `echo TEXT` | Print text |
+| `file [size\|owner\|group\|permissions] PATH` | Show a file's type, or one detail about it |
+| `history` | List the commands you've entered |
+| `exit [STATUS]` | Quit |
 
-*ls* (not fully functioning) - the regular ls command, does support file permission details (rwx+)
+Anything else runs as a program, from your `PATH` or by path, such as `./script`.
 
-*pwd* - straight forward directory prompt
+## Pipes and quotes
 
-*mkdir* (fully functioning) - creates a directory (supports blank args and given path)
+Connect any number of commands with `|`, mixing built-ins and programs:
 
-*rm* - removing a file / directory from the system (supportes -r)
+```bash
+cat words.txt | grep "two words" | wc -l
+```
 
-*file* - printing details about an attached file:
-  -> Owner
-  -> Size
-  -> Group
-  -> Permissions (under development)
+Single quotes, double quotes and backslashes work for arguments with spaces.
 
+## How it works
 
-*cat* - printing the contents of a file
+- Each line is split into commands and arguments, without changing the text inside quotes.
+- A single built-in runs inside the shell, because `cd` and `exit` have to change the shell itself.
+- For everything else, the shell forks one process per command, connects them with `pipe` and `dup2`, and starts programs with `execvp`.
+- Commands in a pipe run at the same time, so large outputs stream through.
+- `rm -r` doesn't follow symbolic links, and refuses to delete `/`, the current directory or its parents.
 
-*echo* (not fully functioning) - basic echo functionallity.
+It doesn't support variables, wildcards, redirection (`>`) or background jobs (`&`).
 
-## File Execution
+## Tests
 
-The shell could run a binary (.bin) files using './' or '.' before the name of the file. (supports paths)
-
-## Piping 
-
-Under development, but still working for some commands: echo, cat, ls
-
-## Subproccessing
-
-The shell is completely asynchronous
-
-
+```bash
+make test
+```
