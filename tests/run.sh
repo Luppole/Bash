@@ -68,6 +68,85 @@ echo unreachable' '' 3
 check "syntax errors" 'echo a |' "syntax error: nothing after '|'" 2
 check "missing quote" 'echo "a' 'syntax error: missing closing "' 2
 
+check "commands don't swallow later lines" 'echo hi | cat
+echo next' 'hi
+next'
+check "programs read the lines after them" 'sh -c "read line; echo \$line"
+from input
+echo next' 'from input
+next'
+check "backslashes in double quotes" 'printf "a\nb \"q\" \$HOME\n"' 'a
+b "q" $HOME'
+check "options go to the program" 'mkdir -p deep/er
+ls -d deep/er' 'deep/er'
+check "rm -rf" 'rm -rf deep missing
+ls deep' 'ls: deep: No such file or directory' 1
+check "rm -rf won't delete a parent" "mkdir -p up/down
+cd up/down
+rm -rf $work/up" "rm: $work/up: refusing to delete this directory" 1
+touch -d 2001-01-01 old
+check "touch updates the time" 'touch old
+find old -newermt 2002-01-01' 'old'
+
+mkdir files && touch files/b.txt files/a.txt files/c.md files/.hidden
+check "wildcards" 'echo files/*.txt files/?.md files/[ab].txt' \
+    'files/a.txt files/b.txt files/c.md files/a.txt files/b.txt'
+check "quoted wildcards and no match" 'echo "files/*" files/\* files/*.zip' 'files/* files/* files/*.zip'
+check "ls with many files" 'ls files/*.txt' 'files/a.txt
+files/b.txt'
+check "ls with files and directories" 'ls files script' 'script
+
+files:
+a.txt
+b.txt
+c.md'
+
+check "variables" 'export NAME="two  words"
+echo $NAME ${NAME}s "$NAME" '"'"'$NAME'"'"' $ [$NOT_SET]
+sh -c "echo \$NAME"
+unset NAME
+echo [$NAME]' 'two  words two  wordss two  words $NAME $ []
+two words
+[]'
+check "a variable is one argument" 'export F="a *"
+printf "[%s]" $F $NOT_SET' '[a *]'
+check "last status" 'false
+echo $?; echo $?' '1
+0'
+check "home directory" 'echo ~ ~/x a~ "~"' "$HOME $HOME/x a~ ~"
+
+check "redirect output and input" 'echo one > out
+echo two >> out
+cat < out
+wc -l < out' 'one
+two
+2'
+check "redirect errors" 'cat nope 2> err; cat err
+cat nope > both 2>&1; cat both' 'cat: nope: No such file or directory
+cat: nope: No such file or directory'
+check "redirect a built-in and restore" 'cd nope 2> err
+echo visible
+cat err' 'visible
+cd: nope: No such file or directory'
+check "redirect in a pipe" 'echo b > in; echo a >> in; cat < in | sort > out; cat out' 'a
+b'
+check "redirect to a bad path" 'echo x > no/file' 'shell: no/file: No such file or directory' 1
+check "a number before > is an argument" 'echo 12 > out; cat out' '12'
+
+check "and, or, then" 'true && echo yes || echo no; false && echo yes || echo no; echo end' 'yes
+no
+end'
+check "no spaces" 'true&&echo a;echo b||echo c' 'a
+b'
+check "expansion happens as commands run" 'cd files; echo *' 'a.txt b.txt c.md'
+check "exit stops the line" 'exit 4; echo unreachable' '' 4
+check "a syntax error runs nothing" 'echo first; echo second &&' "syntax error: nothing after '&&'" 2
+check "operators need commands" 'echo a ;; echo b' "syntax error near ';'" 2
+check "no background jobs" 'sleep 1 &' 'syntax error: background jobs (&) are not supported' 2
+check "redirect needs a file" 'echo a >' 'syntax error: expected a file name after a redirection' 2
+check "comments" '# nothing
+echo a#b # c' 'a#b'
+
 # Large output has to stream through the pipe without blocking.
 seq 1 200000 > big
 check "large pipe" 'cat big | tail -n 1' '200000'
