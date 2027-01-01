@@ -12,6 +12,9 @@ typedef int (*Builtin)(int argc, char **argv);
  */
 Builtin find_builtin(int argc, char **argv, int *in_shell);
 
+/* Add the names of all built-ins, for completion. */
+void list_builtins(List *names);
+
 /* In files.c */
 int cmd_cat(int argc, char **argv);
 int cmd_file(int argc, char **argv);

@@ -259,6 +259,12 @@ Builtin find_builtin(int argc, char **argv, int *in_shell) {
     return NULL;
 }
 
+void list_builtins(List *names) {
+    for (size_t i = 0; i < BUILTIN_COUNT; i++) {
+        list_add(names, builtins[i].name);
+    }
+}
+
 /* Find a program in PATH, or return NULL. */
 static char *find_program(const char *name) {
     const char *path = get_variable("PATH");

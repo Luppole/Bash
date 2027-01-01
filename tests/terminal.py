@@ -129,6 +129,15 @@ t.run("sleep 30 &")
 t.run("kill %1")
 check_in("kill", t.run("sleep 0.1"), "[1] Done     sleep 30")
 
+os.makedirs(t.home + "/my files/deep")
+open(t.home + "/my files/one.txt", "w").close()
+open(t.home + "/my files/only.txt", "w").close()
+check("complete a directory with a space", t.run("echo my\t"), "my files/")
+check("complete a file in the home directory", t.run("echo ~/my\\ files/one\t"), t.home + "/my files/one.txt")
+check("complete what matches share", t.run("echo my\\ files/o\tX"), "my files/onX")
+check_in("list the matches", t.send("echo my\\ files/on\t"), "one.txt")
+t.send("\x03")
+check("complete a command", t.run("unse\tNAME; echo $?"), "0")
 check("Ctrl+D", t.close(), 0)
 
 

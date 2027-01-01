@@ -9,6 +9,7 @@
 #include <unistd.h>
 #include <wchar.h>
 
+#include "complete.h"
 #include "history.h"
 #include "util.h"
 
@@ -350,6 +351,89 @@ static int search_history(Editor *editor) {
     return key;
 }
 
+/* ---------- completion ---------- */
+
+static void show_matches(const List *matches) {
+    struct winsize size;
+    int columns = 80;
+    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) == 0 && size.ws_col > 0) {
+        columns = size.ws_col;
+    }
+    int widest = 0;
+    for (int i = 0; i < matches->count; i++) {
+        int width = text_width(matches->items[i], strlen(matches->items[i]));
+        widest = width > widest ? width : widest;
+    }
+    int per_line = columns / (widest + 2) > 0 ? columns / (widest + 2) : 1;
+    int shown = matches->count < 100 ? matches->count : 100;
+
+    Buffer output = {0};
+    append_text(&output, "\r\n");
+    for (int i = 0; i < shown; i++) {
+        for (const char *c = matches->items[i]; *c != '\0'; c++) {
+            append(&output, (unsigned char)*c < ' ' ? '?' : *c);
+        }
+        if (i % per_line == per_line - 1 || i == shown - 1) {
+            append_text(&output, "\r\n");
+        } else {
+            int width = text_width(matches->items[i], strlen(matches->items[i]));
+            for (int j = width; j < widest + 2; j++) {
+                append(&output, ' ');
+            }
+        }
+    }
+    if (shown < matches->count) {
+        char more[40];
+        snprintf(more, sizeof(more), "and %d more\r\n", matches->count - shown);
+        append_text(&output, more);
+    }
+    write_text(output.data, output.length);
+    free(output.data);
+}
+
+/* Tab: add as much as all matches agree on. If that's nothing, show them. */
+static void complete(Editor *editor) {
+    if (editor->line.data == NULL) {
+        return;
+    }
+    List matches = {0};
+    size_t start;
+    find_completions(editor->line.data, editor->cursor, &start, &matches);
+    if (matches.count == 0) {
+        write_text("\a", 1);
+        return;
+    }
+
+    const char *first = matches.items[0];
+    size_t shared = strlen(first);
+    for (int i = 1; i < matches.count; i++) {
+        size_t length = 0;
+        while (length < shared && matches.items[i][length] == first[length]) {
+            length++;
+        }
+        shared = length;
+    }
+    while (shared > 0 && ((unsigned char)first[shared] & 0xc0) == 0x80) {
+        shared--; /* don't cut a character in half */
+    }
+
+    if (matches.count == 1 || shared > editor->cursor - start) {
+        Buffer text = {0};
+        char *common = copy_range(first, shared);
+        append_text(&text, common);
+        if (matches.count == 1 && first[shared - 1] != '/') {
+            append(&text, ' ');
+        }
+        erase(editor, start, editor->cursor);
+        insert(editor, text.data);
+        free(common);
+        free(text.data);
+    } else {
+        show_matches(&matches);
+    }
+    list_free(&matches);
+}
+
 /* ---------- editing ---------- */
 
 static void insert_key(Editor *editor, int key) {
@@ -409,6 +493,7 @@ static int handle_key(Editor *editor, int key, int *has_line) {
     case KEY_DOWN: move_in_history(editor, 1); break;
     case CONTROL('l'): write_text("\033[H\033[2J", 7); break;
     case CONTROL('r'): return handle_key(editor, search_history(editor), has_line);
+    case '\t': complete(editor); break;
     default:
         if (key >= ' ' && key < 256) {
             insert_key(editor, key);
