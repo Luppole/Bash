@@ -110,6 +110,10 @@ static void add_parameter(Expansion *expansion, const char *name, int in_quotes)
         add_number(expansion, last_status);
     } else if (strcmp(name, "$") == 0) {
         add_number(expansion, shell_pid);
+    } else if (strcmp(name, "!") == 0) {
+        if (last_background_pid != 0) {
+            add_number(expansion, last_background_pid);
+        }
     } else if (strcmp(name, "#") == 0) {
         add_number(expansion, arguments.count);
     } else if (strcmp(name, "@") == 0 || strcmp(name, "*") == 0) {

@@ -551,7 +551,10 @@ static int parse_list(Parser *parser, Node *list) {
             return -1;
         }
         switch (*here(parser)) {
-        case '&': return stop(parser, INVALID, "background jobs (&) are not supported");
+        case '&':
+            chain->background = 1;
+            parser->position++;
+            break;
         case ';':
         case '\n': parser->position++; break;
         case '\0':
