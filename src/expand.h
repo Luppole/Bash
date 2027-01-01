@@ -13,4 +13,7 @@ int expand_word(const char *word, List *result);
 /* Expand a word that is always a single value, or return NULL after an error. */
 char *expand_value(const char *word);
 
+/* Run commands and return what they print, without the newlines at its end. */
+char *capture_output(const char *text);
+
 #endif

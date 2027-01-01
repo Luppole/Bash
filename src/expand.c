@@ -175,8 +175,11 @@ static int expand_dollar(const char **cursor, Expansion *expansion, int in_quote
             status = expand_braces(expansion, inside, in_quotes);
             free(inside);
         } else {
-            fprintf(stderr, "shell: $(...) is not supported\n");
-            status = -1;
+            char *inside = copy_range(text + 1, (size_t)(end - text) - 2);
+            char *output = capture_output(inside);
+            add_value(expansion, output, in_quotes);
+            free(output);
+            free(inside);
         }
         return status;
     }

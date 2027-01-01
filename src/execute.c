@@ -25,7 +25,8 @@ typedef struct {
     int redirect_count;
 } Command;
 
-static int is_last_step = 0; /* in a child with nothing else to do, so it needn't fork */
+static int captured_status = 0; /* of the last $(...) */
+static int is_last_step = 0;    /* in a child with nothing else to do, so it needn't fork */
 static int loop_depth = 0;
 static int loops_to_leave = 0; /* set by break and continue */
 static int should_continue = 0;
@@ -206,6 +207,50 @@ static int launch(Node *const *parts, int count, const Command *command, const c
     return failed ? 1 : status;
 }
 
+char *capture_output(const char *text) {
+    Buffer output = {0};
+    int ends[2];
+    if (pipe(ends) != 0) {
+        perror("pipe");
+        return take_text(&output);
+    }
+    fflush(stdout);
+    pid_t child = fork();
+    if (child == 0) {
+        enter_child(NULL, 0);
+        dup2(ends[1], STDOUT_FILENO);
+        close(ends[0]);
+        close(ends[1]);
+        run_text(text);
+        fflush(stdout);
+        _exit(last_status);
+    }
+    close(ends[1]);
+
+    char bytes[4096];
+    ssize_t size;
+    while ((size = read(ends[0], bytes, sizeof(bytes))) != 0) {
+        if (size < 0 && errno != EINTR) {
+            break;
+        }
+        for (ssize_t i = 0; i < size; i++) {
+            if (bytes[i] != '\0') {
+                append(&output, bytes[i]);
+            }
+        }
+    }
+    close(ends[0]);
+    while (output.length > 0 && output.data[output.length - 1] == '\n') {
+        output.data[--output.length] = '\0';
+    }
+
+    int status = 1 << 8;
+    while (child > 0 && waitpid(child, &status, 0) < 0 && errno == EINTR) {
+    }
+    captured_status = WIFSIGNALED(status) ? 128 + WTERMSIG(status) : WEXITSTATUS(status);
+    return take_text(&output);
+}
+
 /* ---------- functions ---------- */
 
 static Function *find_function(const char *name) {
@@ -378,6 +423,7 @@ static int run_simple(const Node *node) {
     Command command = {0};
     int can_replace = is_last_step;
     is_last_step = 0;
+    captured_status = 0;
     if (expand_command(node, &command) != 0) {
         free_command(&command);
         return 1;
@@ -393,6 +439,7 @@ static int run_simple(const Node *node) {
         save_descriptors(saved);
         status = apply_redirects(command.redirects, command.redirect_count);
         restore_descriptors(saved);
+        status = status != 0 ? status : captured_status; /* as in x=$(false) */
     } else {
         int in_shell = 0;
         Builtin builtin = find_builtin(words->count, words->items, &in_shell);

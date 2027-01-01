@@ -254,6 +254,16 @@ run "an unknown option" 'shell: -x: unknown option, or something is missing afte
 echo 'A=sourced; return; A=no' > library
 check "source" 'source library; echo $A' 'sourced'
 
+check "command substitution" 'echo "[$(echo a; echo "b  c")]" $(echo "b  c") x$(echo y)z
+for f in $(ls files); do echo $f; done | wc -l
+echo "$(echo "$(echo "nested )")")"' '[a
+b  c] b c xyz
+3
+nested )'
+check "status of a substitution" 'A=$(exit 4); echo $?; A=b; echo $?; false; echo $(true) $?' '4
+0
+1'
+
 # Large output has to stream through the pipe without blocking.
 seq 1 200000 > big
 check "large pipe" 'cat big | tail -n 1' '200000'
