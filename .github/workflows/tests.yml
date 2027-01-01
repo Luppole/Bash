@@ -10,11 +10,21 @@ permissions:
 
 jobs:
   test:
+    strategy:
+      matrix:
+        compiler: [gcc, clang]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - run: make test
+      - run: make test CC=${{ matrix.compiler }}
       - name: Check memory use
         run: |
           make clean
-          make test CFLAGS="-std=c11 -g -Wall -Wextra -Werror -fsanitize=address,undefined"
+          make test CC=${{ matrix.compiler }} CFLAGS="-std=c11 -g -Wall -Wextra -Werror -fsanitize=address,undefined"
+
+  lint:
+    runs-on: ubuntu-24.04 # other versions of clang-format disagree
+    steps:
+      - uses: actions/checkout@v6
+      - run: sudo apt-get update && sudo apt-get install -y clang-format cppcheck shellcheck
+      - run: make lint
