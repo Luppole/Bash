@@ -16,6 +16,9 @@ typedef enum {
     NODE_WHILE,    /* condition, body */
     NODE_UNTIL,    /* condition, body */
     NODE_FOR,      /* name, words and a body */
+    NODE_GROUP,    /* { list; } */
+    NODE_SUBSHELL, /* ( list ) */
+    NODE_FUNCTION, /* name and a body */
 } NodeType;
 
 /* When a pipeline in a chain runs, based on the status before it. */

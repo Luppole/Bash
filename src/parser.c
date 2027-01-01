@@ -276,6 +276,32 @@ static int parse_redirect(Parser *parser, Node *node) {
     return 0;
 }
 
+/* Read the body of name() after its name has been read as a word. */
+static int parse_function(Parser *parser, Node *node) {
+    node->type = NODE_FUNCTION;
+    node->name = copy_text(node->words[0]);
+    if (name_length(node->name) != strlen(node->name)) {
+        return stop(parser, INVALID, "not a valid function name");
+    }
+    parser->position++;
+    skip_space(parser);
+    if (*here(parser) != ')') {
+        return unexpected(parser);
+    }
+    parser->position++;
+    skip_lines(parser);
+    if (*here(parser) == '\0') {
+        return stop(parser, INCOMPLETE, "a function needs a body");
+    }
+    Node *body = add_part(node, NODE_SIMPLE);
+    if (parse_command(parser, body) != 0) {
+        return -1;
+    }
+    return body->type == NODE_SIMPLE || body->type == NODE_FUNCTION
+               ? stop(parser, INVALID, "a function's body needs { }")
+               : 0;
+}
+
 static int parse_simple(Parser *parser, Node *node) {
     int has_command = 0; /* past any NAME=value at the start */
     for (;;) {
@@ -295,6 +321,9 @@ static int parse_simple(Parser *parser, Node *node) {
         }
         add_word(node, parser->text + start, parser->position - start);
         has_command = has_command || !is_assignment(node->words[node->word_count - 1]);
+        if (node->word_count == 1 && *here(parser) == '(') {
+            return parse_function(parser, node);
+        }
     }
     return node->word_count == 0 && node->redirect_count == 0 ? unexpected(parser) : 0;
 }
@@ -405,6 +434,16 @@ static int parse_for(Parser *parser, Node *node) {
 }
 
 static int parse_command_type(Parser *parser, Node *node) {
+    if (*here(parser) == '(') {
+        node->type = NODE_SUBSHELL;
+        parser->position++;
+        return parse_body(parser, node, ")");
+    }
+    if (at_word(parser, "{")) {
+        node->type = NODE_GROUP;
+        parser->position++;
+        return parse_body(parser, node, "}");
+    }
     if (at_word(parser, "if")) {
         return parse_if(parser, node);
     }

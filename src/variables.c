@@ -11,6 +11,7 @@ typedef struct Variable {
 } Variable;
 
 static Variable *variables = NULL;
+List arguments = {0};
 const char *script_name = "shell";
 
 static Variable **find(const char *name) {
@@ -70,4 +71,5 @@ void free_variables(void) {
     while (variables != NULL) {
         remove_at(&variables);
     }
+    list_free(&arguments);
 }

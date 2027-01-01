@@ -81,6 +81,19 @@ static void add_number(Expansion *expansion, long long number) {
     add_value(expansion, text, 1);
 }
 
+/* "$@" keeps every argument separate. $* and the rest join them with spaces. */
+static void add_arguments(Expansion *expansion, int keep_separate, int in_quotes) {
+    for (int i = 0; i < arguments.count; i++) {
+        if (i > 0 && keep_separate && expansion->result != NULL) {
+            finish_argument(expansion);
+            expansion->is_quoted = in_quotes;
+        } else if (i > 0) {
+            add_value(expansion, " ", in_quotes);
+        }
+        add_value(expansion, arguments.items[i], in_quotes);
+    }
+}
+
 /* The length of a name such as HOME, 1 or ?, without the '$'. */
 static size_t parameter_length(const char *text) {
     if (*text != '\0' && strchr("?$#@*!", *text) != NULL) {
@@ -97,8 +110,17 @@ static void add_parameter(Expansion *expansion, const char *name, int in_quotes)
         add_number(expansion, last_status);
     } else if (strcmp(name, "$") == 0) {
         add_number(expansion, shell_pid);
+    } else if (strcmp(name, "#") == 0) {
+        add_number(expansion, arguments.count);
+    } else if (strcmp(name, "@") == 0 || strcmp(name, "*") == 0) {
+        add_arguments(expansion, *name == '@', in_quotes);
     } else if (strcmp(name, "0") == 0) {
         add_value(expansion, script_name, in_quotes);
+    } else if (isdigit((unsigned char)*name)) {
+        long index = strtol(name, NULL, 10);
+        if (index <= arguments.count) {
+            add_value(expansion, arguments.items[index - 1], in_quotes);
+        }
     } else {
         add_value(expansion, get_variable(name), in_quotes);
     }
@@ -196,6 +218,8 @@ static int expand(const char *word, Expansion *expansion) {
             }
             word++;
             expansion->is_quoted = 1;
+        } else if (!in_quotes && arguments.count == 0 && strncmp(word, "\"$@\"", 4) == 0) {
+            word += 4; /* no arguments, not even an empty one */
         } else if (*word == '"') {
             word++;
             in_quotes = !in_quotes;

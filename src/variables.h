@@ -16,6 +16,7 @@ int is_exported(const char *name);
 void unset_variable(const char *name);
 void free_variables(void);
 
+extern List arguments;          /* $1, $2 and so on */
 extern const char *script_name; /* $0 */
 
 #endif

@@ -9,6 +9,7 @@
 
 extern int last_status;                   /* $? */
 extern int should_exit;                   /* set by exit */
+extern int should_return;                 /* set by return, until the function ends */
 extern int interactive;                   /* a person is typing the commands */
 extern volatile sig_atomic_t interrupted; /* Ctrl+C was pressed */
 

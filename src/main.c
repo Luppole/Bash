@@ -15,6 +15,7 @@
 
 int last_status = 0;
 int should_exit = 0;
+int should_return = 0;
 int interactive = 0;
 volatile sig_atomic_t interrupted = 0;
 
@@ -47,7 +48,7 @@ void run_stream(FILE *file, int show_prompt) {
     Buffer text = {0}; /* lines that don't make up a whole command yet */
     char message[128] = "";
 
-    while (!should_exit) {
+    while (!should_exit && !should_return) {
         if (show_prompt) {
             interrupted = 0;
             report_jobs();
@@ -133,6 +134,7 @@ int main(int argc, char **argv) {
 
     fflush(stdout);
     free_jobs();
+    free_functions();
     free_variables();
     forget_history();
     return last_status;

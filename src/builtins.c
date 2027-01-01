@@ -125,6 +125,24 @@ static int cmd_unset(int argc, char **argv) {
     return 0;
 }
 
+static int cmd_shift(int argc, char **argv) {
+    int count = argc > 1 ? atoi(argv[1]) : 1;
+    if (count < 0 || count > arguments.count) {
+        fprintf(stderr, "shift: there are only %d arguments\n", arguments.count);
+        return 1;
+    }
+    for (int i = 0; i < count; i++) {
+        free(arguments.items[i]);
+    }
+    if (count > 0) {
+        /* The NULL at the end moves too. */
+        memmove(arguments.items, arguments.items + count,
+                (size_t)(arguments.count - count + 1) * sizeof(*arguments.items));
+        arguments.count -= count;
+    }
+    return 0;
+}
+
 static int cmd_type(int argc, char **argv);
 
 typedef enum {
@@ -146,7 +164,8 @@ static const struct {
     {"fg", cmd_fg, IN_SHELL},           {"file", cmd_file, PLAIN_ONLY},
     {"history", cmd_history, IN_SHELL}, {"jobs", cmd_jobs, IN_SHELL},
     {"ls", cmd_ls, PLAIN_ONLY},         {"mkdir", cmd_mkdir, PLAIN_ONLY},
-    {"pwd", cmd_pwd, IN_SHELL},         {"rm", cmd_rm, IN_CHILD},
+    {"pwd", cmd_pwd, IN_SHELL},         {"return", cmd_return, IN_SHELL},
+    {"rm", cmd_rm, IN_CHILD},           {"shift", cmd_shift, IN_SHELL},
     {"touch", cmd_touch, PLAIN_ONLY},   {"true", cmd_true, IN_SHELL},
     {"type", cmd_type, IN_SHELL},       {"unset", cmd_unset, IN_SHELL},
 };
@@ -196,6 +215,10 @@ static int cmd_type(int argc, char **argv) {
     int status = 0;
     for (int i = 1; i < argc; i++) {
         char *program = NULL;
+        if (is_function(argv[i])) {
+            printf("%s is a function\n", argv[i]);
+            continue;
+        }
         if (find_builtin(1, argv + i, NULL) != NULL) {
             printf("%s is built into the shell\n", argv[i]);
         } else if ((program = find_program(argv[i])) != NULL) {

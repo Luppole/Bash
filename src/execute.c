@@ -15,6 +15,8 @@
 #include "shell.h"
 #include "variables.h"
 
+#define MAX_CALLS 500
+
 /* A simple command after expansion, ready to run. */
 typedef struct {
     List arguments;
@@ -28,8 +30,19 @@ static int loop_depth = 0;
 static int loops_to_leave = 0; /* set by break and continue */
 static int should_continue = 0;
 
+typedef struct Function {
+    struct Function *next;
+    char *name;
+    Node *body;
+} Function;
+
+static Function *functions = NULL;
+static int call_depth = 0;
+
 /* Whether exit, return, break or Ctrl+C cuts the current list short. */
-static int is_stopping(void) { return should_exit || interrupted || loops_to_leave > 0; }
+static int is_stopping(void) {
+    return should_exit || interrupted || should_return || loops_to_leave > 0;
+}
 
 /* ---------- redirection ---------- */
 
@@ -193,6 +206,78 @@ static int launch(Node *const *parts, int count, const Command *command, const c
     return failed ? 1 : status;
 }
 
+/* ---------- functions ---------- */
+
+static Function *find_function(const char *name) {
+    Function *function = functions;
+    while (function != NULL && strcmp(function->name, name) != 0) {
+        function = function->next;
+    }
+    return function;
+}
+
+int is_function(const char *name) { return find_function(name) != NULL; }
+
+void list_functions(List *names) {
+    for (const Function *function = functions; function != NULL; function = function->next) {
+        list_add(names, function->name);
+    }
+}
+
+void free_functions(void) {
+    while (functions != NULL) {
+        Function *next = functions->next;
+        free_node(functions->body);
+        free(functions->name);
+        free(functions);
+        functions = next;
+    }
+}
+
+static int define_function(const Node *node) {
+    Function *function = find_function(node->name);
+    if (function == NULL) {
+        function = check_memory(calloc(1, sizeof(*function)));
+        function->name = copy_text(node->name);
+        function->next = functions;
+        functions = function;
+    }
+    free_node(function->body);
+    function->body = node->parts[0];
+    function->body->users++;
+    return 0;
+}
+
+static int call_function(const Function *function, const List *words) {
+    if (call_depth == MAX_CALLS) {
+        fprintf(stderr, "%s: too many nested calls\n", function->name);
+        return 1;
+    }
+    List outer = arguments;
+    arguments = (List){0};
+    for (int i = 1; i < words->count; i++) {
+        list_add(&arguments, words->items[i]);
+    }
+    Node *body = function->body; /* the function may replace itself */
+    body->users++;
+    int outer_loops = loop_depth;
+    loop_depth = 0;
+    call_depth++;
+    int status = execute(body);
+    call_depth--;
+    loop_depth = outer_loops;
+    should_return = 0;
+    free_node(body);
+    list_free(&arguments);
+    arguments = outer;
+    return status;
+}
+
+int cmd_return(int argc, char **argv) {
+    should_return = 1;
+    return argc > 1 ? atoi(argv[1]) & 0xff : last_status;
+}
+
 /* ---------- simple commands ---------- */
 
 static void free_command(Command *command) {
@@ -267,7 +352,8 @@ static int run_in_shell(const Command *command, Builtin builtin) {
     int status = apply_redirects(command->redirects, command->redirect_count);
     if (status == 0) {
         const List *words = &command->arguments;
-        status = builtin != NULL ? builtin(words->count, words->items) : 1;
+        status = builtin != NULL ? builtin(words->count, words->items)
+                                 : call_function(find_function(words->items[0]), words);
     }
 
     for (int i = assignments->count - 1; i >= 0; i--) {
@@ -310,6 +396,10 @@ static int run_simple(const Node *node) {
     } else {
         int in_shell = 0;
         Builtin builtin = find_builtin(words->count, words->items, &in_shell);
+        if (is_function(words->items[0])) {
+            builtin = NULL;
+            in_shell = 1;
+        }
         if (in_shell) {
             status = run_in_shell(&command, builtin);
         } else if (can_replace) {
@@ -437,6 +527,9 @@ static int run_node(Node *node) {
     case NODE_WHILE:
     case NODE_UNTIL: return run_while(node);
     case NODE_FOR: return run_for(node);
+    case NODE_GROUP: return execute(node->parts[0]);
+    case NODE_SUBSHELL: return launch(node->parts, 1, NULL, "( ... )", 0);
+    case NODE_FUNCTION: return define_function(node);
     }
     return status;
 }

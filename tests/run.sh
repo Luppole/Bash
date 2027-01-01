@@ -196,6 +196,32 @@ check "an unfinished if" 'if true; then echo a' "syntax error: missing 'fi'" 2
 check "a misplaced word" 'echo a; done' "syntax error near 'done'" 2
 check "break outside a loop" 'break' 'break: not in a loop' 1
 
+check "functions" 'greet() { echo "hi $1, $# of: $*"; }
+greet "a b" c
+greet' 'hi a b, 2 of: a b c
+hi , 0 of: '
+check "return and recursion" 'f() { if [ $# = 0 ]; then return 7; fi; echo $1; shift; f "$@"; echo never mind; return 3; }
+f "a b" c | head -n 2
+g() { return 7; echo unreachable; }
+g; echo $?' 'a b
+c
+7'
+check "quoted arguments stay separate" 'f() { printf "[%s]" "$@" end; }
+f "a b" "" c; f' '[a b][][c][end][end]'
+check "for without a list" 'f() { for x; do echo "$x"; done; }
+f "a b" c' 'a b
+c'
+check "groups and subshells" '{ echo a; echo b; } | wc -l
+A=1; (A=2; cd files; exit 3); echo $? $A
+pwd' "2
+3 1
+$work"
+check "endless recursion" 'f() { f; }
+f' 'f: too many nested calls' 1
+check "a function that replaces itself" 'f() { f() { echo new; }; echo old; }
+f; f' 'old
+new'
+
 # Large output has to stream through the pipe without blocking.
 seq 1 200000 > big
 check "large pipe" 'cat big | tail -n 1' '200000'
