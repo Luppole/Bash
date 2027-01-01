@@ -286,6 +286,70 @@ static void move_in_history(Editor *editor, int step) {
     replace_line(editor, index == history_count() ? editor->draft : history_line(index));
 }
 
+/* ---------- search ---------- */
+
+/* Find the newest history line before index that has the text in it, or -1. */
+static int find_in_history(const char *text, int index) {
+    for (index--; index >= 0; index--) {
+        if (strstr(history_line(index), text) != NULL) {
+            return index;
+        }
+    }
+    return -1;
+}
+
+/* Ctrl+R: search while typing. Returns the key that ended it, for the editor to handle. */
+static int search_history(Editor *editor) {
+    Buffer query = {0};
+    int found = history_count();
+    int key;
+    for (;;) {
+        Buffer prompt = {0};
+        append_text(&prompt, "(search: ");
+        append_text(&prompt, query.length > 0 ? query.data : "");
+        append_text(&prompt, ") ");
+        Editor view = {.prompt = prompt.data};
+        if (found >= 0 && found < history_count()) {
+            replace_line(&view, history_line(found));
+        } else if (query.length > 0) {
+            replace_line(&view, "no match");
+        }
+        draw(&view);
+        free(view.line.data);
+        free(prompt.data);
+
+        key = read_key();
+        if (key == CONTROL('r')) {
+            int older = query.length > 0 ? find_in_history(query.data, found) : -1;
+            found = older >= 0 ? older : found;
+        } else if ((key == 127 || key == CONTROL('h')) && query.length > 0) {
+            do { /* a character can be several bytes */
+                query.length--;
+            } while (query.length > 0 && ((unsigned char)query.data[query.length] & 0xc0) == 0x80);
+            query.data[query.length] = '\0';
+            found =
+                query.length > 0 ? find_in_history(query.data, history_count()) : history_count();
+        } else if (key >= ' ' && key < 256 && key != 127) {
+            append(&query, (char)key);
+            /* The match on screen may still fit. */
+            found = find_in_history(query.data, found < 0                 ? 0
+                                                : found < history_count() ? found + 1
+                                                                          : found);
+        } else {
+            break;
+        }
+    }
+    free(query.data);
+    if (key == CONTROL('g') || key == CONTROL('c')) {
+        return KEY_UNKNOWN; /* keep the line as it was */
+    }
+    if (found >= 0 && found < history_count()) {
+        replace_line(editor, history_line(found));
+        editor->history_index = found;
+    }
+    return key;
+}
+
 /* ---------- editing ---------- */
 
 static void insert_key(Editor *editor, int key) {
@@ -344,6 +408,7 @@ static int handle_key(Editor *editor, int key, int *has_line) {
     case CONTROL('n'):
     case KEY_DOWN: move_in_history(editor, 1); break;
     case CONTROL('l'): write_text("\033[H\033[2J", 7); break;
+    case CONTROL('r'): return handle_key(editor, search_history(editor), has_line);
     default:
         if (key >= ' ' && key < 256) {
             insert_key(editor, key);

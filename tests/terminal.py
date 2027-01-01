@@ -84,6 +84,8 @@ check("backspace over other alphabets", t.run("echo שלום\x7f\x7f é\x7fe"), 
 check("history", t.run(UP + UP + LEFT + LEFT + LEFT + "X"), "Xa c")
 check("the new line survives a look at history", t.run("echo draft" + UP + "\033[B"), "draft")
 check("a long line", t.run("echo " + "x" * 200 + LEFT * 200 + "y"), "y" + "x" * 200)
+check("search", t.run("\x12hi"), "hi")
+check("search further back", t.run("\x12echo\x12\x12" + "\x07echo cancelled"), "cancelled")
 
 t.send("half typed")
 check_in("Ctrl+C clears the line", t.send("\x03"), "^C")
