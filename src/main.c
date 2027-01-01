@@ -129,6 +129,36 @@ void run_text(const char *text) {
     free(lines.data);
 }
 
+/* The path of a file in the home directory, or NULL. */
+static char *home_file(const char *name) {
+    const char *home = get_variable("HOME");
+    if (home == NULL) {
+        return NULL;
+    }
+    Buffer path = {0};
+    append_text(&path, home);
+    append(&path, '/');
+    append_text(&path, name);
+    return path.data;
+}
+
+/* Load the history, and run the user's startup file. */
+static void load_user_files(void) {
+    char *path = home_file(".shell_history");
+    if (path != NULL) {
+        open_history(path);
+        free(path);
+    }
+    path = home_file(".shellrc");
+    FILE *file = path != NULL ? fopen(path, "re") : NULL;
+    if (file != NULL) {
+        run_stream(file, 0);
+        should_return = 0;
+        fclose(file);
+    }
+    free(path);
+}
+
 static void print_help(void) {
     printf("usage: shell [FILE [ARGUMENT...]]\n"
            "       shell -c COMMANDS [NAME [ARGUMENT...]]\n"
@@ -189,6 +219,7 @@ int main(int argc, char **argv) {
         interactive = isatty(STDIN_FILENO);
         if (interactive) {
             start_job_control();
+            load_user_files();
         }
         run_stream(stdin, interactive);
     }
