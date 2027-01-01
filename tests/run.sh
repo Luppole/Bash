@@ -1,6 +1,7 @@
 #!/bin/sh
 # Feeds commands to the shell and compares its output. Usage: tests/run.sh ./shell
 shell=$(realpath "$1")
+examples=$(realpath "$(dirname "$0")/../examples")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work" || exit 1
@@ -300,6 +301,16 @@ say: command not found' 127
 check "an alias of itself" 'alias a="b x" b="a y; b"
 a' 'a: command not found
 b: command not found' 127
+
+run "the fizzbuzz example" '1
+2
+Fizz
+4
+Buzz' 0 "$examples/fizzbuzz.shell" 5
+run "the line counting example" '3 names.txt
+4 more.txt
+7 in total' 0 -c 'seq 3 > names.txt; seq 4 > more.txt; cd .; source "$0"' "$examples/count-lines.shell" names.txt more.txt
+run "the guessing example" '2' 0 -c 'for I in 0 x; do echo $I; done | "$1" "$0" | grep -c -e Higher -e "number\.$"' "$examples/guess.shell" "$shell"
 
 # Large output has to stream through the pipe without blocking.
 seq 1 200000 > big
