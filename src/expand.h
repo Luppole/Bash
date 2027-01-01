@@ -1,0 +1,16 @@
+/* Turns the words of a command into arguments: variables, wildcards, quotes. */
+#ifndef EXPAND_H
+#define EXPAND_H
+
+#include "util.h"
+
+/*
+ * Add the arguments a word stands for. Outside quotes, variables split at
+ * spaces and wildcards match files. Returns 0, or -1 after printing an error.
+ */
+int expand_word(const char *word, List *result);
+
+/* Expand a word that is always a single value, or return NULL after an error. */
+char *expand_value(const char *word);
+
+#endif

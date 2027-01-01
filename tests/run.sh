@@ -6,6 +6,8 @@ trap 'rm -rf "$work"' EXIT
 cd "$work" || exit 1
 failures=0
 
+export HOME="$work" # so that nothing of yours is read or changed
+
 # check NAME INPUT EXPECTED_OUTPUT [EXPECTED_STATUS]
 check() {
     output=$(printf '%s\n' "$2" | "$shell" 2>&1)
@@ -105,11 +107,19 @@ check "variables" 'export NAME="two  words"
 echo $NAME ${NAME}s "$NAME" '"'"'$NAME'"'"' $ [$NOT_SET]
 sh -c "echo \$NAME"
 unset NAME
-echo [$NAME]' 'two  words two  wordss two  words $NAME $ []
+echo [$NAME]' 'two words two wordss two  words $NAME $ []
 two words
 []'
-check "a variable is one argument" 'export F="a *"
-printf "[%s]" $F $NOT_SET' '[a *]'
+check "variables split outside quotes" 'F="a  files/*.md"
+printf "[%s]" $F "$F" $NOT_SET "$NOT_SET"' '[a][files/c.md][a  files/*.md][]'
+check "shell variables aren't exported" 'A=1; B=2; export B
+sh -c "echo [\$A] [\$B]"' '[] [2]'
+check "a variable for one command" 'A=old
+A=new sh -c "echo \$A"
+echo $A' 'new
+old'
+check "defaults and lengths" 'A=four; echo ${#A} ${B:-"de fault"} ${A:-no}' '4 de fault four'
+check "a bad variable" 'echo ${A!}' 'shell: bad variable: expected ${NAME}' 1
 check "last status" 'false
 echo $?; echo $?' '1
 0'
@@ -144,6 +154,17 @@ check "a syntax error runs nothing" 'echo first; echo second &&' "syntax error: 
 check "operators need commands" 'echo a ;; echo b' "syntax error near ';'" 2
 check "no background jobs" 'sleep 1 &' 'syntax error: background jobs (&) are not supported' 2
 check "redirect needs a file" 'echo a >' 'syntax error: expected a file name after a redirection' 2
+check "not" '! false && echo yes; ! true || echo no' 'yes
+no'
+check "a command over several lines" 'echo one \
+  two &&
+echo "three
+four"' 'one two
+three
+four'
+check "cd to the previous directory" 'cd files; cd ..; cd -' "$work/files"
+check "type" 'type cd; type nope' 'cd is built into the shell
+type: nope: not found' 1
 check "comments" '# nothing
 echo a#b # c' 'a#b'
 
