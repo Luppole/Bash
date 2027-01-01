@@ -1,9 +1,11 @@
 /* A small Unix shell. */
 #include <errno.h>
+#include <locale.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
+#include "editor.h"
 #include "execute.h"
 #include "history.h"
 #include "jobs.h"
@@ -23,6 +25,13 @@ volatile sig_atomic_t interrupted = 0;
 static char *read_line(FILE *file, int show_prompt, int is_continued) {
     if (show_prompt) {
         char *prompt = is_continued ? copy_text("> ") : build_prompt();
+        if (can_edit()) {
+            char *line = edit_line(prompt);
+            int reason = errno;
+            free(prompt);
+            errno = reason;
+            return line;
+        }
         printf("%s", prompt);
         fflush(stdout);
         free(prompt);
@@ -171,6 +180,7 @@ static int run_arguments(int argc, char **argv) {
 
 int main(int argc, char **argv) {
     shell_pid = getpid();
+    setlocale(LC_CTYPE, "");
 
     if (!run_arguments(argc, argv)) {
         /* Programs share this input, so never read past the current line. */
