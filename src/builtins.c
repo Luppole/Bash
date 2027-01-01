@@ -143,6 +143,72 @@ static int cmd_shift(int argc, char **argv) {
     return 0;
 }
 
+/* Run a file's commands in this shell, so that it can set variables and functions. */
+static int cmd_source(int argc, char **argv) {
+    static int depth = 0;
+    if (argc != 2) {
+        return usage("source FILE");
+    }
+    FILE *file = fopen(argv[1], "re");
+    if (file == NULL) {
+        return fail("source", argv[1]);
+    }
+    if (depth == 100) {
+        fprintf(stderr, "source: %s: too many nested files\n", argv[1]);
+        fclose(file);
+        return 1;
+    }
+    depth++;
+    last_status = 0;
+    run_stream(file, 0);
+    depth--;
+    should_return = 0;
+    fclose(file);
+    return last_status;
+}
+
+/*
+ * Read a line into variables. The last one gets everything that's left. Reads
+ * one byte at a time, because later commands need the lines after it.
+ */
+static int cmd_read(int argc, char **argv) {
+    Buffer line = {0};
+    char c;
+    ssize_t size;
+    while ((size = read(STDIN_FILENO, &c, 1)) != 0) {
+        if (size < 0) {
+            if (errno == EINTR && !interrupted) {
+                continue;
+            }
+            break;
+        }
+        if (c == '\n') {
+            break;
+        }
+        if (c != '\0') {
+            append(&line, c);
+        }
+    }
+    int has_line = size > 0 || line.length > 0;
+    char *text = take_text(&line);
+
+    char *rest = text + strspn(text, " \t");
+    size_t length = strlen(rest);
+    while (length > 0 && strchr(" \t", rest[length - 1]) != NULL) {
+        rest[--length] = '\0';
+    }
+    for (int i = 1; i < argc; i++) {
+        size_t size_of_word = i == argc - 1 ? strlen(rest) : strcspn(rest, " \t");
+        char *word = copy_range(rest, size_of_word);
+        set_variable(argv[i], word);
+        free(word);
+        rest += size_of_word;
+        rest += strspn(rest, " \t");
+    }
+    free(text);
+    return has_line ? 0 : 1;
+}
+
 static int cmd_type(int argc, char **argv);
 
 typedef enum {
@@ -156,18 +222,20 @@ static const struct {
     Builtin run;
     Kind kind;
 } builtins[] = {
-    {":", cmd_true, IN_SHELL},          {"bg", cmd_bg, IN_SHELL},
-    {"break", cmd_break, IN_SHELL},     {"cat", cmd_cat, PLAIN_ONLY},
-    {"cd", cmd_cd, IN_SHELL},           {"continue", cmd_break, IN_SHELL},
-    {"echo", cmd_echo, IN_SHELL},       {"exit", cmd_exit, IN_SHELL},
-    {"export", cmd_export, IN_SHELL},   {"false", cmd_false, IN_SHELL},
-    {"fg", cmd_fg, IN_SHELL},           {"file", cmd_file, PLAIN_ONLY},
-    {"history", cmd_history, IN_SHELL}, {"jobs", cmd_jobs, IN_SHELL},
-    {"ls", cmd_ls, PLAIN_ONLY},         {"mkdir", cmd_mkdir, PLAIN_ONLY},
-    {"pwd", cmd_pwd, IN_SHELL},         {"return", cmd_return, IN_SHELL},
-    {"rm", cmd_rm, IN_CHILD},           {"shift", cmd_shift, IN_SHELL},
-    {"touch", cmd_touch, PLAIN_ONLY},   {"true", cmd_true, IN_SHELL},
-    {"type", cmd_type, IN_SHELL},       {"unset", cmd_unset, IN_SHELL},
+    {".", cmd_source, IN_SHELL},       {":", cmd_true, IN_SHELL},
+    {"bg", cmd_bg, IN_SHELL},          {"break", cmd_break, IN_SHELL},
+    {"cat", cmd_cat, PLAIN_ONLY},      {"cd", cmd_cd, IN_SHELL},
+    {"continue", cmd_break, IN_SHELL}, {"echo", cmd_echo, IN_SHELL},
+    {"exit", cmd_exit, IN_SHELL},      {"export", cmd_export, IN_SHELL},
+    {"false", cmd_false, IN_SHELL},    {"fg", cmd_fg, IN_SHELL},
+    {"file", cmd_file, PLAIN_ONLY},    {"history", cmd_history, IN_SHELL},
+    {"jobs", cmd_jobs, IN_SHELL},      {"ls", cmd_ls, PLAIN_ONLY},
+    {"mkdir", cmd_mkdir, PLAIN_ONLY},  {"pwd", cmd_pwd, IN_SHELL},
+    {"read", cmd_read, IN_SHELL},      {"return", cmd_return, IN_SHELL},
+    {"rm", cmd_rm, IN_CHILD},          {"shift", cmd_shift, IN_SHELL},
+    {"source", cmd_source, IN_SHELL},  {"touch", cmd_touch, PLAIN_ONLY},
+    {"true", cmd_true, IN_SHELL},      {"type", cmd_type, IN_SHELL},
+    {"unset", cmd_unset, IN_SHELL},
 };
 
 #define BUILTIN_COUNT (sizeof(builtins) / sizeof(*builtins))

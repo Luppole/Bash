@@ -222,6 +222,38 @@ check "a function that replaces itself" 'f() { f() { echo new; }; echo old; }
 f; f' 'old
 new'
 
+# run NAME EXPECTED_OUTPUT EXPECTED_STATUS ARGUMENT...
+run() {
+    name=$1 expected=$2 expected_status=$3
+    shift 3
+    output=$("$shell" "$@" 2>&1)
+    status=$?
+    if [ "$output" = "$expected" ] && [ "$status" = "$expected_status" ]; then
+        echo "ok   $name"
+    else
+        echo "FAIL $name (status $status)"
+        echo "$output" | sed 's/^/     /'
+        failures=$((failures + 1))
+    fi
+}
+
+cat > script.shell <<'END'
+echo "$0 got $#: $2"
+while read first rest; do echo "$rest, $first"; done < names
+exit 5
+echo unreachable
+END
+printf 'Ada  Lovelace\nAlan Mathison Turing\n' > names
+run "a script file" 'script.shell got 2: b c
+Lovelace, Ada
+Mathison Turing, Alan' 5 script.shell a 'b c'
+run "commands as an argument" 'name x' 0 -c 'echo $0 $1' name x
+run "a missing script" 'shell: nope: No such file or directory' 127 nope
+run "version" 'shell 2.0.0' 0 --version
+run "an unknown option" 'shell: -x: unknown option, or something is missing after it' 2 -x
+echo 'A=sourced; return; A=no' > library
+check "source" 'source library; echo $A' 'sourced'
+
 # Large output has to stream through the pipe without blocking.
 seq 1 200000 > big
 check "large pipe" 'cat big | tail -n 1' '200000'

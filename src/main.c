@@ -119,18 +119,68 @@ void run_text(const char *text) {
     free(lines.data);
 }
 
+static void print_help(void) {
+    printf("usage: shell [FILE [ARGUMENT...]]\n"
+           "       shell -c COMMANDS [NAME [ARGUMENT...]]\n"
+           "\n"
+           "Runs the commands in FILE or COMMANDS. Without them, reads commands\n"
+           "from the terminal or standard input.\n"
+           "\n"
+           "  --help     show this text\n"
+           "  --version  show the version\n");
+}
+
+static void set_arguments(int argc, char **argv) {
+    for (int i = 0; i < argc; i++) {
+        if (i == 0) {
+            script_name = argv[0];
+        } else {
+            list_add(&arguments, argv[i]);
+        }
+    }
+}
+
+/* Returns 0 if the arguments don't say what to run. */
+static int run_arguments(int argc, char **argv) {
+    if (argc < 2) {
+        return 0;
+    }
+    if (strcmp(argv[1], "--help") == 0) {
+        print_help();
+    } else if (strcmp(argv[1], "--version") == 0) {
+        printf("shell %s\n", SHELL_VERSION);
+    } else if (strcmp(argv[1], "-c") == 0 && argc > 2) {
+        set_arguments(argc - 3, argv + 3);
+        run_text(argv[2]);
+    } else if (argv[1][0] == '-') {
+        fprintf(stderr, "shell: %s: unknown option, or something is missing after it\n", argv[1]);
+        last_status = 2;
+    } else {
+        set_arguments(argc - 1, argv + 1);
+        FILE *file = fopen(argv[1], "re");
+        if (file == NULL) {
+            fail("shell", argv[1]);
+            last_status = 127;
+        } else {
+            run_stream(file, 0);
+            fclose(file);
+        }
+    }
+    return 1;
+}
+
 int main(int argc, char **argv) {
     shell_pid = getpid();
-    (void)argc;
-    (void)argv;
 
-    /* Programs share this input, so never read past the current line. */
-    setvbuf(stdin, NULL, _IONBF, 0);
-    interactive = isatty(STDIN_FILENO);
-    if (interactive) {
-        start_job_control();
+    if (!run_arguments(argc, argv)) {
+        /* Programs share this input, so never read past the current line. */
+        setvbuf(stdin, NULL, _IONBF, 0);
+        interactive = isatty(STDIN_FILENO);
+        if (interactive) {
+            start_job_control();
+        }
+        run_stream(stdin, interactive);
     }
-    run_stream(stdin, interactive);
 
     fflush(stdout);
     free_jobs();
