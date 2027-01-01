@@ -7,6 +7,7 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "alias.h"
 #include "execute.h"
 #include "history.h"
 #include "jobs.h"
@@ -222,20 +223,21 @@ static const struct {
     Builtin run;
     Kind kind;
 } builtins[] = {
-    {".", cmd_source, IN_SHELL},       {":", cmd_true, IN_SHELL},
-    {"bg", cmd_bg, IN_SHELL},          {"break", cmd_break, IN_SHELL},
-    {"cat", cmd_cat, PLAIN_ONLY},      {"cd", cmd_cd, IN_SHELL},
-    {"continue", cmd_break, IN_SHELL}, {"echo", cmd_echo, IN_SHELL},
-    {"exit", cmd_exit, IN_SHELL},      {"export", cmd_export, IN_SHELL},
-    {"false", cmd_false, IN_SHELL},    {"fg", cmd_fg, IN_SHELL},
-    {"file", cmd_file, PLAIN_ONLY},    {"history", cmd_history, IN_SHELL},
-    {"jobs", cmd_jobs, IN_SHELL},      {"kill", cmd_kill, IN_SHELL},
-    {"ls", cmd_ls, PLAIN_ONLY},        {"mkdir", cmd_mkdir, PLAIN_ONLY},
-    {"pwd", cmd_pwd, IN_SHELL},        {"read", cmd_read, IN_SHELL},
-    {"return", cmd_return, IN_SHELL},  {"rm", cmd_rm, IN_CHILD},
-    {"shift", cmd_shift, IN_SHELL},    {"source", cmd_source, IN_SHELL},
-    {"touch", cmd_touch, PLAIN_ONLY},  {"true", cmd_true, IN_SHELL},
-    {"type", cmd_type, IN_SHELL},      {"unset", cmd_unset, IN_SHELL},
+    {".", cmd_source, IN_SHELL},        {":", cmd_true, IN_SHELL},
+    {"alias", cmd_alias, IN_SHELL},     {"bg", cmd_bg, IN_SHELL},
+    {"break", cmd_break, IN_SHELL},     {"cat", cmd_cat, PLAIN_ONLY},
+    {"cd", cmd_cd, IN_SHELL},           {"continue", cmd_break, IN_SHELL},
+    {"echo", cmd_echo, IN_SHELL},       {"exit", cmd_exit, IN_SHELL},
+    {"export", cmd_export, IN_SHELL},   {"false", cmd_false, IN_SHELL},
+    {"fg", cmd_fg, IN_SHELL},           {"file", cmd_file, PLAIN_ONLY},
+    {"history", cmd_history, IN_SHELL}, {"jobs", cmd_jobs, IN_SHELL},
+    {"kill", cmd_kill, IN_SHELL},       {"ls", cmd_ls, PLAIN_ONLY},
+    {"mkdir", cmd_mkdir, PLAIN_ONLY},   {"pwd", cmd_pwd, IN_SHELL},
+    {"read", cmd_read, IN_SHELL},       {"return", cmd_return, IN_SHELL},
+    {"rm", cmd_rm, IN_CHILD},           {"shift", cmd_shift, IN_SHELL},
+    {"source", cmd_source, IN_SHELL},   {"touch", cmd_touch, PLAIN_ONLY},
+    {"true", cmd_true, IN_SHELL},       {"type", cmd_type, IN_SHELL},
+    {"unalias", cmd_unalias, IN_SHELL}, {"unset", cmd_unset, IN_SHELL},
     {"wait", cmd_wait, IN_SHELL},
 };
 
@@ -290,6 +292,10 @@ static int cmd_type(int argc, char **argv) {
     int status = 0;
     for (int i = 1; i < argc; i++) {
         char *program = NULL;
+        if (get_alias(argv[i]) != NULL) {
+            printf("%s is an alias for %s\n", argv[i], get_alias(argv[i]));
+            continue;
+        }
         if (is_function(argv[i])) {
             printf("%s is a function\n", argv[i]);
             continue;

@@ -6,6 +6,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "alias.h"
 #include "builtins.h"
 #include "execute.h"
 #include "variables.h"
@@ -76,6 +77,7 @@ static void add_commands(List *matches, const char *prefix) {
     List names = {0};
     list_builtins(&names);
     list_functions(&names);
+    list_aliases(&names);
     for (int i = 0; i < names.count; i++) {
         if (starts_with(names.items[i], prefix)) {
             list_add(matches, names.items[i]);

@@ -5,6 +5,7 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "alias.h"
 #include "editor.h"
 #include "execute.h"
 #include "history.h"
@@ -195,6 +196,7 @@ int main(int argc, char **argv) {
     fflush(stdout);
     free_jobs();
     free_functions();
+    free_aliases();
     free_variables();
     forget_history();
     return last_status;
