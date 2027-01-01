@@ -36,6 +36,7 @@ typedef struct Node {
     int users;           /* the tree, and functions that outlive it */
     Condition condition; /* for pipelines in a chain */
     int negated;         /* for pipelines starting with ! */
+    int background;      /* for chains ending with & */
     char *name;
     char *text; /* the source of a pipeline or chain, shown by jobs */
     char **words;

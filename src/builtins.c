@@ -229,13 +229,14 @@ static const struct {
     {"exit", cmd_exit, IN_SHELL},      {"export", cmd_export, IN_SHELL},
     {"false", cmd_false, IN_SHELL},    {"fg", cmd_fg, IN_SHELL},
     {"file", cmd_file, PLAIN_ONLY},    {"history", cmd_history, IN_SHELL},
-    {"jobs", cmd_jobs, IN_SHELL},      {"ls", cmd_ls, PLAIN_ONLY},
-    {"mkdir", cmd_mkdir, PLAIN_ONLY},  {"pwd", cmd_pwd, IN_SHELL},
-    {"read", cmd_read, IN_SHELL},      {"return", cmd_return, IN_SHELL},
-    {"rm", cmd_rm, IN_CHILD},          {"shift", cmd_shift, IN_SHELL},
-    {"source", cmd_source, IN_SHELL},  {"touch", cmd_touch, PLAIN_ONLY},
-    {"true", cmd_true, IN_SHELL},      {"type", cmd_type, IN_SHELL},
-    {"unset", cmd_unset, IN_SHELL},
+    {"jobs", cmd_jobs, IN_SHELL},      {"kill", cmd_kill, IN_SHELL},
+    {"ls", cmd_ls, PLAIN_ONLY},        {"mkdir", cmd_mkdir, PLAIN_ONLY},
+    {"pwd", cmd_pwd, IN_SHELL},        {"read", cmd_read, IN_SHELL},
+    {"return", cmd_return, IN_SHELL},  {"rm", cmd_rm, IN_CHILD},
+    {"shift", cmd_shift, IN_SHELL},    {"source", cmd_source, IN_SHELL},
+    {"touch", cmd_touch, PLAIN_ONLY},  {"true", cmd_true, IN_SHELL},
+    {"type", cmd_type, IN_SHELL},      {"unset", cmd_unset, IN_SHELL},
+    {"wait", cmd_wait, IN_SHELL},
 };
 
 #define BUILTIN_COUNT (sizeof(builtins) / sizeof(*builtins))

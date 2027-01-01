@@ -33,6 +33,7 @@ struct Job {
 };
 
 pid_t shell_pid = 0;
+pid_t last_background_pid = 0;
 static Job *jobs = NULL; /* oldest first */
 static int has_control = 0;
 static struct termios terminal; /* how the shell likes it */
@@ -231,6 +232,17 @@ int wait_for_job(Job *job) {
     return status;
 }
 
+void leave_in_background(Job *job) {
+    if (job->process_count == 0) {
+        remove_job(job);
+        return;
+    }
+    last_background_pid = job->processes[job->process_count - 1].pid;
+    if (interactive) {
+        fprintf(stderr, "[%d] %d\n", job->id, (int)last_background_pid);
+    }
+}
+
 static void update_jobs(void) {
     for (Job *job = jobs; job != NULL; job = job->next) {
         for (int i = 0; i < job->process_count; i++) {
@@ -339,4 +351,103 @@ int cmd_bg(int argc, char **argv) {
     kill(-job->group, SIGCONT);
     print_job(job, stdout);
     return 0;
+}
+
+/* Wait for one job, given as %1 or as a process id such as $!, or for all of them. */
+int cmd_wait(int argc, char **argv) {
+    int status = 0;
+    Job *next;
+    int is_found = 0;
+    for (Job *job = jobs; job != NULL; job = next) {
+        next = job->next;
+        int matches = argc == 1;
+        if (argc > 1 && argv[1][0] == '%') {
+            matches = job->id == atoi(argv[1] + 1);
+        } else if (argc > 1) {
+            matches = job->processes[job->process_count - 1].pid == atoi(argv[1]);
+        }
+        if (!matches) {
+            continue;
+        }
+        is_found = 1;
+        wait_for_processes(job, 1);
+        if (interrupted) {
+            return 128 + SIGINT;
+        }
+        if (job_state(job) == DONE) {
+            status = argc > 1 ? exit_status(job) : 0;
+            remove_job(job);
+        }
+    }
+    if (argc > 1 && !is_found) {
+        fprintf(stderr, "wait: %s: no such job\n", argv[1]);
+        return 127;
+    }
+    return status;
+}
+
+/* Turn 9, KILL or SIGKILL into a signal number, or return -1. */
+static int find_signal(const char *name) {
+    if (isdigit((unsigned char)*name)) {
+        int number = atoi(name);
+        return number < NSIG ? number : -1;
+    }
+    if (strncmp(name, "SIG", 3) == 0) {
+        name += 3;
+    }
+    for (int i = 1; i < NSIG; i++) {
+        const char *known = sigabbrev_np(i);
+        if (known != NULL && strcmp(known, name) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int cmd_kill(int argc, char **argv) {
+    int signal_number = SIGTERM;
+    int first = 1;
+    if (argc > 1 && argv[1][0] == '-') {
+        signal_number = find_signal(argv[1] + 1);
+        first = 2;
+        if (signal_number < 0) {
+            fprintf(stderr, "kill: %s: unknown signal\n", argv[1] + 1);
+            return 1;
+        }
+    }
+    if (argc <= first) {
+        return usage("kill [-SIGNAL] %JOB|PID...");
+    }
+    int status = 0;
+    for (int i = first; i < argc; i++) {
+        if (argv[i][0] == '%') {
+            const Job *job = find_job("kill", argv[i]);
+            if (job == NULL) {
+                status = 1;
+                continue;
+            }
+            /* Without job control, the processes have no group of their own. */
+            for (int j = 0; j < job->process_count; j++) {
+                if (job->processes[j].state != DONE) {
+                    kill(has_control ? -job->group : job->processes[j].pid, signal_number);
+                    if (has_control) {
+                        break;
+                    }
+                }
+            }
+            if (has_control && job_state(job) == STOPPED && signal_number != SIGSTOP) {
+                kill(-job->group, SIGCONT); /* a stopped job can't react to it */
+            }
+            continue;
+        }
+        char *end;
+        long pid = strtol(argv[i], &end, 10);
+        if (*end != '\0' || end == argv[i] || pid == 0) {
+            fprintf(stderr, "kill: %s: expected a job or a process id\n", argv[i]);
+            status = 1;
+        } else if (kill((pid_t)pid, signal_number) != 0) {
+            status = fail("kill", argv[i]);
+        }
+    }
+    return status;
 }

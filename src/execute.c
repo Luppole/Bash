@@ -203,6 +203,10 @@ static int launch(Node *const *parts, int count, const Command *command, const c
         close(input);
     }
 
+    if (background) {
+        leave_in_background(job);
+        return failed;
+    }
     int status = wait_for_job(job);
     return failed ? 1 : status;
 }
@@ -549,6 +553,17 @@ static int run_pipeline(const Node *node) {
 }
 
 static int run_chain(Node *node) {
+    if (node->background) {
+        Node *first = node->parts[0];
+        if (node->part_count == 1 && !first->negated) {
+            return launch(first->parts, first->part_count, NULL, node->text, 1);
+        }
+        /* A chain runs in one child, which must not put itself in the background again. */
+        node->background = 0;
+        int status = launch(&node, 1, NULL, node->text, 1);
+        node->background = 1;
+        return status;
+    }
     int status = last_status;
     for (int i = 0; i < node->part_count && !is_stopping(); i++) {
         Condition condition = node->parts[i]->condition;

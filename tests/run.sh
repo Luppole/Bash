@@ -152,7 +152,6 @@ check "expansion happens as commands run" 'cd files; echo *' 'a.txt b.txt c.md'
 check "exit stops the line" 'exit 4; echo unreachable' '' 4
 check "a syntax error runs nothing" 'echo first; echo second &&' "syntax error: nothing after '&&'" 2
 check "operators need commands" 'echo a ;; echo b' "syntax error near ';'" 2
-check "no background jobs" 'sleep 1 &' 'syntax error: background jobs (&) are not supported' 2
 check "redirect needs a file" 'echo a >' 'syntax error: expected a file name after a redirection' 2
 check "not" '! false && echo yes; ! true || echo no' 'yes
 no'
@@ -272,6 +271,22 @@ check "arithmetic at the limits" 'M=$((1 << 63)); echo $((M / -1)) $((M % -1)) $
 check "division by zero" 'echo $((1 / 0)); echo next' 'shell: 1 / 0: division by zero
 next'
 check "broken arithmetic" 'echo $((1 +))' 'shell: 1 +: expected a number' 1
+
+check "background jobs and wait" '(sleep 0.2; echo late) &
+echo early
+wait
+echo done' 'early
+late
+done'
+check "status of a background job" 'sh -c "exit 6" &
+wait $!; echo $?
+wait 1; echo $?' '6
+wait: 1: no such job
+127'
+check "kill a job" 'sleep 30 &
+kill -TERM %1; wait $!; echo $?' '143'
+check "a chain in the background" 'false && echo no || echo yes &
+wait' 'yes'
 
 # Large output has to stream through the pipe without blocking.
 seq 1 200000 > big
