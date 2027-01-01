@@ -299,7 +299,129 @@ static int parse_simple(Parser *parser, Node *node) {
     return node->word_count == 0 && node->redirect_count == 0 ? unexpected(parser) : 0;
 }
 
-static int parse_command_type(Parser *parser, Node *node) { return parse_simple(parser, node); }
+/* Read a list that ends with a word such as 'then', and the word itself. */
+static int parse_body(Parser *parser, Node *node, const char *end) {
+    Node *list = add_part(node, NODE_LIST);
+    if (parse_list(parser, list) != 0) {
+        return -1;
+    }
+    if (*here(parser) == '\0') {
+        char message[40];
+        snprintf(message, sizeof(message), "missing '%s'", end);
+        return stop(parser, INCOMPLETE, message);
+    }
+    if (list->part_count == 0 || strncmp(here(parser), end, strlen(end)) != 0) {
+        return unexpected(parser);
+    }
+    parser->position += strlen(end);
+    return 0;
+}
+
+static int parse_if(Parser *parser, Node *node) {
+    node->type = NODE_IF;
+    for (;;) {
+        parser->position += 2; /* the "if" of if, or what's left of elif */
+        if (parse_body(parser, node, "then") != 0) {
+            return -1;
+        }
+        Node *list = add_part(node, NODE_LIST);
+        if (parse_list(parser, list) != 0) {
+            return -1;
+        }
+        if (*here(parser) == '\0') {
+            return stop(parser, INCOMPLETE, "missing 'fi'");
+        }
+        if (list->part_count == 0) {
+            return unexpected(parser);
+        }
+        if (at_word(parser, "elif")) {
+            parser->position += 2;
+            continue;
+        }
+        if (at_word(parser, "else")) {
+            parser->position += 4;
+            return parse_body(parser, node, "fi");
+        }
+        if (at_word(parser, "fi")) {
+            parser->position += 2;
+            return 0;
+        }
+        return unexpected(parser);
+    }
+}
+
+static int parse_loop(Parser *parser, Node *node, NodeType type) {
+    node->type = type;
+    parser->position += 5; /* while, until */
+    if (parse_body(parser, node, "do") != 0) {
+        return -1;
+    }
+    return parse_body(parser, node, "done");
+}
+
+static int parse_for(Parser *parser, Node *node) {
+    node->type = NODE_FOR;
+    parser->position += 3;
+    skip_space(parser);
+    size_t length = name_length(here(parser));
+    if (length == 0 || !is_separator(here(parser)[length])) {
+        return stop(parser, INVALID, "expected a name after 'for'");
+    }
+    node->name = copy_range(here(parser), length);
+    parser->position += length;
+    skip_lines(parser);
+
+    if (at_word(parser, "in")) {
+        parser->position += 2;
+        for (;;) {
+            skip_space(parser);
+            size_t start = parser->position;
+            if (skip_word(parser) != 0) {
+                return -1;
+            }
+            if (parser->position == start) {
+                break;
+            }
+            add_word(node, parser->text + start, parser->position - start);
+        }
+        if (*here(parser) != ';' && *here(parser) != '\n') {
+            return unexpected(parser);
+        }
+    } else {
+        add_word(node, "\"$@\"", 4); /* without a list, go over the arguments */
+    }
+    if (*here(parser) == ';') {
+        parser->position++;
+    }
+    skip_lines(parser);
+    if (*here(parser) == '\0') {
+        return stop(parser, INCOMPLETE, "missing 'do'");
+    }
+    if (!at_word(parser, "do")) {
+        return unexpected(parser);
+    }
+    parser->position += 2;
+    return parse_body(parser, node, "done");
+}
+
+static int parse_command_type(Parser *parser, Node *node) {
+    if (at_word(parser, "if")) {
+        return parse_if(parser, node);
+    }
+    if (at_word(parser, "while")) {
+        return parse_loop(parser, node, NODE_WHILE);
+    }
+    if (at_word(parser, "until")) {
+        return parse_loop(parser, node, NODE_UNTIL);
+    }
+    if (at_word(parser, "for")) {
+        return parse_for(parser, node);
+    }
+    if (at_closing_word(parser)) {
+        return unexpected(parser);
+    }
+    return parse_simple(parser, node);
+}
 
 static int parse_command(Parser *parser, Node *node) {
     if (++parser->depth > MAX_DEPTH) {

@@ -168,6 +168,34 @@ type: nope: not found' 1
 check "comments" '# nothing
 echo a#b # c' 'a#b'
 
+check "if" 'if false; then echo a; elif true; then echo b; else echo c; fi
+if false; then echo a
+else echo c; fi
+if false; then echo a; fi; echo $?' 'b
+c
+0'
+check "for" 'for f in files/*.txt "x  y"; do echo "<$f>"; done' '<files/a.txt>
+<files/b.txt>
+<x  y>'
+check "while, until and break" 'N=
+while true; do N=x$N; if [ $N = xxx ]; then break; fi; echo $N; done
+until [ $N = x ]; do N=x; done; echo $N' 'x
+xx
+x'
+check "continue and nested loops" 'for a in 1 2 3; do for b in x y; do
+if [ $a = 2 ]; then continue 2; fi
+if [ $b = y ]; then break; fi
+echo $a$b; done; done' '1x
+3x'
+check "a loop in a pipe and a file" 'for i in b a; do echo $i; done | sort > out; cat out
+if true; then echo hi; fi > out; cat out' 'a
+b
+hi'
+check "keywords as arguments" 'echo if then done' 'if then done'
+check "an unfinished if" 'if true; then echo a' "syntax error: missing 'fi'" 2
+check "a misplaced word" 'echo a; done' "syntax error near 'done'" 2
+check "break outside a loop" 'break' 'break: not in a loop' 1
+
 # Large output has to stream through the pipe without blocking.
 seq 1 200000 > big
 check "large pipe" 'cat big | tail -n 1' '200000'

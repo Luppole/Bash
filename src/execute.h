@@ -8,4 +8,6 @@
 /* Run a node, set last_status, and return it. */
 int execute(Node *node);
 
+int cmd_break(int argc, char **argv); /* also continue */
+
 #endif

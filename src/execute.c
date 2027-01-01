@@ -24,9 +24,12 @@ typedef struct {
 } Command;
 
 static int is_last_step = 0; /* in a child with nothing else to do, so it needn't fork */
+static int loop_depth = 0;
+static int loops_to_leave = 0; /* set by break and continue */
+static int should_continue = 0;
 
 /* Whether exit, return, break or Ctrl+C cuts the current list short. */
-static int is_stopping(void) { return should_exit || interrupted; }
+static int is_stopping(void) { return should_exit || interrupted || loops_to_leave > 0; }
 
 /* ---------- redirection ---------- */
 
@@ -322,6 +325,82 @@ static int run_simple(const Node *node) {
 
 /* ---------- the rest of the tree ---------- */
 
+int cmd_break(int argc, char **argv) {
+    if (loop_depth == 0) {
+        fprintf(stderr, "%s: not in a loop\n", argv[0]);
+        return 1;
+    }
+    int count = argc > 1 ? atoi(argv[1]) : 1;
+    if (count < 1) {
+        return usage("break|continue [LOOPS]");
+    }
+    loops_to_leave = count < loop_depth ? count : loop_depth;
+    should_continue = strcmp(argv[0], "continue") == 0;
+    return 0;
+}
+
+static int run_if(const Node *node) {
+    for (int i = 0; i + 1 < node->part_count; i += 2) {
+        int status = execute(node->parts[i]);
+        if (is_stopping()) {
+            return status;
+        }
+        if (status == 0) {
+            return execute(node->parts[i + 1]);
+        }
+    }
+    return node->part_count % 2 == 1 ? execute(node->parts[node->part_count - 1]) : 0;
+}
+
+/* Run a loop's body once. Returns 0 if the loop should end. */
+static int run_body(Node *body, int *status) {
+    *status = execute(body);
+    if (loops_to_leave > 0) {
+        loops_to_leave--;
+        return loops_to_leave == 0 && should_continue;
+    }
+    return !is_stopping();
+}
+
+static int run_while(const Node *node) {
+    int status = 0;
+    loop_depth++;
+    for (;;) {
+        int condition = execute(node->parts[0]);
+        if (is_stopping()) {
+            /* A break in the condition leaves this loop too. */
+            loops_to_leave -= loops_to_leave > 0;
+            break;
+        }
+        if ((condition == 0) != (node->type == NODE_WHILE) || !run_body(node->parts[1], &status)) {
+            break;
+        }
+    }
+    loop_depth--;
+    return status;
+}
+
+static int run_for(const Node *node) {
+    List values = {0};
+    int status = 0;
+    for (int i = 0; i < node->word_count; i++) {
+        if (expand_word(node->words[i], &values) != 0) {
+            list_free(&values);
+            return 1;
+        }
+    }
+    loop_depth++;
+    for (int i = 0; i < values.count; i++) {
+        set_variable(node->name, values.items[i]);
+        if (!run_body(node->parts[0], &status)) {
+            break;
+        }
+    }
+    loop_depth--;
+    list_free(&values);
+    return status;
+}
+
 static int run_pipeline(const Node *node) {
     int status;
     if (node->part_count == 1) {
@@ -354,6 +433,10 @@ static int run_node(Node *node) {
     case NODE_CHAIN: return run_chain(node);
     case NODE_PIPELINE: return run_pipeline(node);
     case NODE_SIMPLE: return run_simple(node);
+    case NODE_IF: return run_if(node);
+    case NODE_WHILE:
+    case NODE_UNTIL: return run_while(node);
+    case NODE_FOR: return run_for(node);
     }
     return status;
 }

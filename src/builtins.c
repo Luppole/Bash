@@ -139,7 +139,8 @@ static const struct {
     Kind kind;
 } builtins[] = {
     {":", cmd_true, IN_SHELL},          {"bg", cmd_bg, IN_SHELL},
-    {"cat", cmd_cat, PLAIN_ONLY},       {"cd", cmd_cd, IN_SHELL},
+    {"break", cmd_break, IN_SHELL},     {"cat", cmd_cat, PLAIN_ONLY},
+    {"cd", cmd_cd, IN_SHELL},           {"continue", cmd_break, IN_SHELL},
     {"echo", cmd_echo, IN_SHELL},       {"exit", cmd_exit, IN_SHELL},
     {"export", cmd_export, IN_SHELL},   {"false", cmd_false, IN_SHELL},
     {"fg", cmd_fg, IN_SHELL},           {"file", cmd_file, PLAIN_ONLY},

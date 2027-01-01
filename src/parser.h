@@ -12,6 +12,10 @@ typedef enum {
     NODE_CHAIN,    /* pipelines joined by && and || */
     NODE_PIPELINE, /* commands joined by | */
     NODE_SIMPLE,   /* words: a program or built-in and its arguments */
+    NODE_IF,       /* condition, body, condition, body... and maybe an else body */
+    NODE_WHILE,    /* condition, body */
+    NODE_UNTIL,    /* condition, body */
+    NODE_FOR,      /* name, words and a body */
 } NodeType;
 
 /* When a pipeline in a chain runs, based on the status before it. */
