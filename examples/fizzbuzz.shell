@@ -1,0 +1,9 @@
+# The classic. Run it with: shell examples/fizzbuzz.shell [LAST]
+I=1
+while [ $I -le ${1:-15} ]; do
+    WORD=
+    if [ $((I % 3)) -eq 0 ]; then WORD=Fizz; fi
+    if [ $((I % 5)) -eq 0 ]; then WORD=${WORD}Buzz; fi
+    echo ${WORD:-$I}
+    I=$((I + 1))
+done

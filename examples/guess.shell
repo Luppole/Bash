@@ -1,0 +1,20 @@
+# A guessing game. Run it with: shell examples/guess.shell
+SECRET=$(($$ % 100 + 1))
+TRIES=0
+
+echo "I'm thinking of a number from 1 to 100."
+while echo -n "Your guess: " && read GUESS; do
+    TRIES=$((TRIES + 1))
+    if [ "$GUESS" -eq $SECRET ] 2> /dev/null; then
+        echo "Yes! It took you $TRIES tries."
+        exit
+    elif [ "$GUESS" -lt $SECRET ] 2> /dev/null; then
+        echo "Higher."
+    elif [ "$GUESS" -gt $SECRET ] 2> /dev/null; then
+        echo "Lower."
+    else
+        echo "That isn't a number."
+    fi
+done
+echo
+echo "It was $SECRET."

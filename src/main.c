@@ -1,4 +1,4 @@
-/* A small Unix shell. */
+/* A small Unix shell. See docs/architecture.md for how the parts fit together. */
 #include <errno.h>
 #include <locale.h>
 #include <stdlib.h>

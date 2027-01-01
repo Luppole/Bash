@@ -1,0 +1,19 @@
+# Count the lines of each file, and add them up.
+# Run it with: shell examples/count-lines.shell src/*.c
+if [ $# -eq 0 ]; then
+    echo "usage: $0 FILE..." >&2
+    exit 2
+fi
+
+count() {
+    wc -l < "$1"
+}
+
+TOTAL=0
+for FILE; do
+    if LINES=$(count "$FILE"); then
+        echo "$LINES $FILE"
+        TOTAL=$((TOTAL + LINES))
+    fi
+done
+echo "$TOTAL in total"
