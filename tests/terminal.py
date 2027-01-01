@@ -138,6 +138,13 @@ check("complete what matches share", t.run("echo my\\ files/o\tX"), "my files/on
 check_in("list the matches", t.send("echo my\\ files/on\t"), "one.txt")
 t.send("\x03")
 check("complete a command", t.run("unse\tNAME; echo $?"), "0")
+os.makedirs(t.home + "/repo/.git")
+with open(t.home + "/repo/.git/HEAD", "w") as head:
+    head.write("ref: refs/heads/feature/x\n")
+os.write(t.file, b"cd repo\r")
+prompt = re.sub(r"\x1b\[[0-9;]*[mKC]", "", t.read(until=r"feature.*K"))
+check_in("the prompt", prompt, "me:~/repo (feature/x)$ ")
+t.run("true")
 check("Ctrl+D", t.close(), 0)
 
 with open(t.home + "/.shellrc", "w") as startup:
