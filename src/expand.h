@@ -16,4 +16,7 @@ char *expand_value(const char *word);
 /* Run commands and return what they print, without the newlines at its end. */
 char *capture_output(const char *text);
 
+/* Calculate $((text)). Returns 0, or -1 after printing an error. */
+int calculate(const char *text, long long *result);
+
 #endif

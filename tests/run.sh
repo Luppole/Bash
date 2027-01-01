@@ -264,6 +264,15 @@ check "status of a substitution" 'A=$(exit 4); echo $?; A=b; echo $?; false; ech
 0
 1'
 
+check "arithmetic" 'N=5; echo $((N * 2 + 1)) $((2 + 3 * 4 - 10 / 3)) $(((2 + 3) * 4)) $((7 % 4 << 2)) $(($N > 4 && !0)) $((-N - -3)) $((0x10))' '11 11 20 12 1 -2 16'
+check "counting" 'I=0; while [ $I -lt 3 ]; do I=$((I + 1)); echo $I; done' '1
+2
+3'
+check "arithmetic at the limits" 'M=$((1 << 63)); echo $((M / -1)) $((M % -1)) $((M - 1))' '-9223372036854775808 0 9223372036854775807'
+check "division by zero" 'echo $((1 / 0)); echo next' 'shell: 1 / 0: division by zero
+next'
+check "broken arithmetic" 'echo $((1 +))' 'shell: 1 +: expected a number' 1
+
 # Large output has to stream through the pipe without blocking.
 seq 1 200000 > big
 check "large pipe" 'cat big | tail -n 1' '200000'

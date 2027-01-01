@@ -174,6 +174,16 @@ static int expand_dollar(const char **cursor, Expansion *expansion, int in_quote
             char *inside = copy_range(text + 1, (size_t)(end - text) - 2);
             status = expand_braces(expansion, inside, in_quotes);
             free(inside);
+        } else if (text[1] == '(' && end[-2] == ')' && end - text >= 4) {
+            char *inside = copy_range(text + 2, (size_t)(end - text) - 4);
+            char *formula = expand_value(inside);
+            long long number = 0;
+            status = formula == NULL ? -1 : calculate(formula, &number);
+            if (status == 0) {
+                add_number(expansion, number);
+            }
+            free(formula);
+            free(inside);
         } else {
             char *inside = copy_range(text + 1, (size_t)(end - text) - 2);
             char *output = capture_output(inside);
