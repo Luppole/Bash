@@ -288,6 +288,19 @@ kill -TERM %1; wait $!; echo $?' '143'
 check "a chain in the background" 'false && echo no || echo yes &
 wait' 'yes'
 
+check "aliases" 'alias say="echo said" say2="say twice;" ls="ls files"
+say a; say2 say b
+ls | head -n 1
+unalias say
+say' 'said a
+said twice
+said b
+a.txt
+say: command not found' 127
+check "an alias of itself" 'alias a="b x" b="a y; b"
+a' 'a: command not found
+b: command not found' 127
+
 # Large output has to stream through the pipe without blocking.
 seq 1 200000 > big
 check "large pipe" 'cat big | tail -n 1' '200000'

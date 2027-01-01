@@ -7,13 +7,15 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "alias.h"
 #include "util.h"
 
 #define MAX_DEPTH 200
 
 typedef struct {
-    const char *text;
+    char *text;
     size_t position;
+    size_t alias_end; /* text before this came from an alias */
     int depth;
     ParseResult result;
     char *message;
@@ -217,6 +219,44 @@ static int skip_word(Parser *parser) {
     return 0;
 }
 
+/* Replace an alias at the cursor with its text, following aliases of aliases. */
+static void replace_alias(Parser *parser) {
+    List used = {0};
+    while (parser->position >= parser->alias_end || used.count > 0) {
+        size_t length = 0;
+        while (!is_separator(here(parser)[length])) {
+            length++;
+        }
+        char *name = copy_range(here(parser), length);
+        const char *value = get_alias(name);
+        for (int i = 0; i < used.count && value != NULL; i++) {
+            if (strcmp(used.items[i], name) == 0) {
+                value = NULL;
+            }
+        }
+        if (value == NULL) {
+            free(name);
+            break;
+        }
+        list_add(&used, name);
+        free(name);
+
+        Buffer text = {0};
+        char *before = copy_range(parser->text, parser->position);
+        append_text(&text, before);
+        append_text(&text, value);
+        size_t end = text.length;
+        append_text(&text, here(parser) + length);
+        size_t old_end = parser->position + length;
+        parser->alias_end = parser->alias_end > old_end ? parser->alias_end - old_end + end : end;
+        free(before);
+        free(parser->text);
+        parser->text = take_text(&text);
+        skip_space(parser);
+    }
+    list_free(&used);
+}
+
 /* ---------- commands ---------- */
 
 static int parse_command(Parser *parser, Node *node);
@@ -311,6 +351,9 @@ static int parse_simple(Parser *parser, Node *node) {
                 return -1;
             }
             continue;
+        }
+        if (!has_command) {
+            replace_alias(parser);
         }
         size_t start = parser->position;
         if (skip_word(parser) != 0) {
@@ -566,7 +609,7 @@ static int parse_list(Parser *parser, Node *list) {
 
 ParseResult parse(const char *text, Node **tree, char *message, size_t message_size) {
     Parser parser = {.message = message, .message_size = message_size};
-    parser.text = text;
+    parser.text = copy_text(text);
     *tree = new_node(NODE_LIST);
     if (parse_list(&parser, *tree) == 0 && *here(&parser) != '\0') {
         unexpected(&parser);
@@ -575,5 +618,6 @@ ParseResult parse(const char *text, Node **tree, char *message, size_t message_s
         free_node(*tree);
         *tree = NULL;
     }
+    free(parser.text);
     return parser.result;
 }

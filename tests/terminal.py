@@ -138,8 +138,26 @@ check("complete what matches share", t.run("echo my\\ files/o\tX"), "my files/on
 check_in("list the matches", t.send("echo my\\ files/on\t"), "one.txt")
 t.send("\x03")
 check("complete a command", t.run("unse\tNAME; echo $?"), "0")
+os.makedirs(t.home + "/repo/.git")
+with open(t.home + "/repo/.git/HEAD", "w") as head:
+    head.write("ref: refs/heads/feature/x\n")
+os.write(t.file, b"cd repo\r")
+prompt = re.sub(r"\x1b\[[0-9;]*[mKC]", "", t.read(until=r"feature.*K"))
+check_in("the prompt", prompt, "me:~/repo (feature/x)$ ")
+t.run("true")
 check("Ctrl+D", t.close(), 0)
 
+with open(t.home + "/.shellrc", "w") as startup:
+    startup.write("#@alias alias hello='echo hello from'\nWHO=startup\n".replace("#@alias ", ""))
+check("the history file is private", os.stat(t.home + "/.shell_history").st_mode & 0o777, 0o600)
+t = Terminal(t.home)
+check("the startup file", t.run("hello $WHO"), "hello from startup")
+t.run(" echo secret")
+check("history from last time", t.run("\x12unset"), "0")
+check("a space keeps a line out of history", "secret" in t.run("history"), False)
+t.run("history -c")
+check("history -c also clears the file", os.path.getsize(t.home + "/.shell_history"), 0)
+t.close()
 
 shutil.rmtree(t.home)
 print(f"{failures} failed" if failures else "All tests passed")
